@@ -112,6 +112,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="preco.js"></script>
+<script src="firebase-config.js"></script>
 <script>
 const C = Preco.CONFIG;
 const $ = id => document.getElementById(id);
@@ -260,7 +261,20 @@ function desenharHoras() {
     box.appendChild(b);
   });
 }
-fetch("horarios.json", { cache: "no-store" }).then(r => r.json()).then(j => { HOR = j; desenharDias(); calcular(); }).catch(() => { $("sem-horario").hidden = false; });
+async function carregarHorarios() {
+  const fc = window.FIREBASE_CONFIG;
+  if (fc) {
+    const url = `https://firestore.googleapis.com/v1/projects/${fc.projectId}/databases/(default)/documents/config/horarios?key=${fc.apiKey}`;
+    const r = await fetch(url, { cache: "no-store" });
+    if (r.status === 404) return { dias: {} };
+    const j = await r.json(); const out = {};
+    const campos = (j.fields && j.fields.dias && j.fields.dias.mapValue.fields) || {};
+    Object.keys(campos).forEach(k => out[k] = (campos[k].arrayValue.values || []).map(v => v.stringValue));
+    return { dias: out };
+  }
+  return fetch("horarios.json", { cache: "no-store" }).then(r => r.json());
+}
+carregarHorarios().then(j => { HOR = j; desenharDias(); calcular(); }).catch(() => { $("sem-horario").hidden = false; });
 
 // Preço
 let atual = null;

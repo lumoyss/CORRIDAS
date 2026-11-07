@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Meus horários</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* Layout: lista de dias da semana, cada um com faixas livres; barra de salvar fixa embaixo. */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --ink:#14201d; --muted:#5b6b67; --line:#d9e0de;
+  --accent:#e8a317; --accent-ink:#1d1606; --road:#24433c; --ok:#1f7a4d; --warn:#b4471f;
+  --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1715; --surface:#17221f; --ink:#e7eeec; --muted:#9db0ab; --line:#2a3a36;
+  --accent:#f0b336; --road:#8fc7b8; --ok:#4cc58a; --warn:#f08a5d; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);
+  padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding-block:16px}
+h1{font:700 1.9rem/1.05 var(--display);margin:0}
+.mini{font-size:.88rem;color:var(--muted);margin:0}
+.semana{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.semana strong{font:700 1.1rem var(--display);text-transform:uppercase;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+.dia{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.dia h2{font:700 1.05rem var(--display);margin:0;text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between;gap:8px}
+.dia h2 small{font:500 .85rem var(--body);color:var(--muted);text-transform:none;letter-spacing:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;font:600 .92rem var(--body);cursor:pointer;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--road);color:var(--surface);border-color:var(--road)}
+.faixa{display:inline-flex;align-items:center;gap:6px;background:var(--road);color:var(--surface);border-radius:999px;padding:6px 6px 6px 12px;font:600 .92rem var(--body);font-variant-numeric:tabular-nums}
+.faixa button{border:0;background:rgba(255,255,255,.2);color:inherit;border-radius:999px;width:24px;height:24px;cursor:pointer;font-size:1rem;line-height:1}
+.add{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.add input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:7.2em}
+.btn{appearance:none;border:0;border-radius:12px;padding:12px 16px;font:700 1rem var(--display);letter-spacing:.03em;text-transform:uppercase;cursor:pointer}
+.btn-principal{background:var(--accent);color:var(--accent-ink)}
+.btn-sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.barra{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);
+  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.barra .in{max-width:560px;margin:0 auto;display:flex;gap:10px;align-items:center;justify-content:space-between}
+#status{font-size:.9rem;color:var(--muted)}
+.login{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px}
+button:focus-visible,input:focus{outline:2px solid var(--accent);outline-offset:1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Meus horários</h1>
+  <p class="mini">Marque quando você aceita corrida particular. Os passageiros só veem esses horários na página de pedido.</p>
+
+  <div class="login" id="login" hidden>
+    <p style="margin:0">Entre com o seu Google para editar.</p>
+    <button class="btn btn-principal" id="entrar" type="button">Entrar com Google</button>
+    <p class="mini" id="login-erro" hidden></p>
+  </div>
+
+  <div id="editor" hidden>
+    <div class="semana">
+      <button class="btn btn-sec" id="ant" type="button" aria-label="Semana anterior">‹</button>
+      <strong id="titulo-semana"></strong>
+      <button class="btn btn-sec" id="prox" type="button" aria-label="Próxima semana">›</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <button class="btn btn-sec" id="copiar-ant" type="button">Copiar semana anterior</button>
+      <button class="btn btn-sec" id="limpar" type="button">Limpar semana</button>
+    </div>
+    <div id="dias" style="display:flex;flex-direction:column;gap:12px;margin-top:12px"></div>
+  </div>
+</div>
+
+<div class="barra" id="barra" hidden>
+  <div class="in"><span id="status">Sem alterações</span><button class="btn btn-principal" id="salvar" type="button" disabled>Salvar</button></div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const MODELOS = [["Manhã", "08:15-11:00"], ["Almoço", "14:00-16:00"], ["Noite", "20:00-23:00"], ["Madrugada", "00:00-06:00"]];
+let dias = {};          // { "AAAA-MM-DD": ["HH:MM-HH:MM", ...] }
+let segunda = inicioSemana(new Date());
+let sujo = false;
+
+function iso(d) { const t = new Date(d); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); }
+function inicioSemana(d) { const t = new Date(d); t.setHours(12, 0, 0, 0); const w = (t.getDay() + 6) % 7; t.setDate(t.getDate() - w); return t; }
+function somaDias(d, n) { const t = new Date(d); t.setDate(t.getDate() + n); return t; }
+const fmt = (d, o) => d.toLocaleDateString("pt-BR", o);
+const ordena = l => [...new Set(l)].sort();
+
+function marcarSujo(v = true) { sujo = v; $("salvar").disabled = !v; $("status").textContent = v ? "Alterações não salvas" : "Tudo salvo"; }
+
+function desenhar() {
+  const fim = somaDias(segunda, 6);
+  $("titulo-semana").textContent = fmt(segunda, { day: "2-digit", month: "2-digit" }) + " a " + fmt(fim, { day: "2-digit", month: "2-digit" });
+  const box = $("dias"); box.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const d = somaDias(segunda, i), k = iso(d), lista = dias[k] || [];
+    const card = document.createElement("section"); card.className = "dia";
+    card.innerHTML = `<h2>${fmt(d, { weekday: "long" })} <small>${fmt(d, { day: "2-digit", month: "2-digit" })}</small></h2>`;
+    const atalhos = document.createElement("div"); atalhos.className = "chips";
+    MODELOS.forEach(([nome, faixa]) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip";
+      b.textContent = `${nome} ${faixa.replace("-", "–")}`;
+      b.setAttribute("aria-pressed", lista.includes(faixa));
+      b.onclick = () => { dias[k] = lista.includes(faixa) ? lista.filter(x => x !== faixa) : ordena([...lista, faixa]); marcarSujo(); desenhar(); };
+      atalhos.appendChild(b);
+    });
+    card.appendChild(atalhos);
+    const extras = lista.filter(f => !MODELOS.some(m => m[1] === f));
+    if (extras.length) {
+      const ex = document.createElement("div"); ex.className = "chips";
+      extras.forEach(f => {
+        const s = document.createElement("span"); s.className = "faixa"; s.textContent = f.replace("-", "–");
+        const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remover " + f);
+        x.onclick = () => { dias[k] = lista.filter(y => y !== f); marcarSujo(); desenhar(); };
+        s.appendChild(x); ex.appendChild(s);
+      });
+      card.appendChild(ex);
+    }
+    const add = document.createElement("div"); add.className = "add";
+    add.innerHTML = `<span class="mini">Outro horário:</span><input type="time" id="ini-${k}" step="900" aria-label="Início"><span>até</span><input type="time" id="fim-${k}" step="900" aria-label="Fim"><button class="btn btn-sec" type="button" style="padding:6px 12px">Adicionar</button>`;
+    add.querySelector("button").onclick = () => {
+      const a = $("ini-" + k).value, b = $("fim-" + k).value;
+      if (!a || !b || b <= a) { $("ini-" + k).focus(); return; }
+      dias[k] = ordena([...lista, `${a}-${b}`]); marcarSujo(); desenhar();
+    };
+    card.appendChild(add);
+    box.appendChild(card);
+  }
+}
+
+$("ant").onclick = () => { segunda = somaDias(segunda, -7); desenhar(); };
+$("prox").onclick = () => { segunda = somaDias(segunda, 7); desenhar(); };
+$("copiar-ant").onclick = () => {
+  for (let i = 0; i < 7; i++) { const de = iso(somaDias(segunda, i - 7)); dias[iso(somaDias(segunda, i))] = [...(dias[de] || [])]; }
+  marcarSujo(); desenhar();
+};
+$("limpar").onclick = () => { for (let i = 0; i < 7; i++) delete dias[iso(somaDias(segunda, i))]; marcarSujo(); desenhar(); };
+window.addEventListener("beforeunload", e => { if (sujo) { e.preventDefault(); e.returnValue = ""; } });
+
+// Firebase
+if (!window.FIREBASE_CONFIG) {
+  $("login").hidden = false; $("entrar").disabled = true;
+  $("login-erro").hidden = false; $("login-erro").textContent = "Falta ligar o Firebase. Assim que a configuração chegar, esta tela funciona.";
+} else {
+  firebase.initializeApp(window.FIREBASE_CONFIG);
+  const auth = firebase.auth(), db = firebase.firestore();
+  const ref = db.doc("config/horarios");
+  $("entrar").onclick = async () => {
+    const prov = new firebase.auth.GoogleAuthProvider();
+    try { await auth.signInWithPopup(prov); }
+    catch (e) { if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") auth.signInWithRedirect(prov); else { $("login-erro").hidden = false; $("login-erro").textContent = "Não deu pra entrar: " + e.message; } }
+  };
+  auth.onAuthStateChanged(async u => {
+    if (!u) { $("login").hidden = false; $("editor").hidden = true; $("barra").hidden = true; return; }
+    if (u.email !== window.DONO_EMAIL) {
+      $("login").hidden = false; $("login-erro").hidden = false;
+      $("login-erro").textContent = `A conta ${u.email} não pode editar os horários.`; await auth.signOut(); return;
+    }
+    $("login").hidden = true; $("editor").hidden = false; $("barra").hidden = false;
+    $("status").textContent = "Carregando…";
+    try { const s = await ref.get(); dias = (s.exists && s.data().dias) || {}; marcarSujo(false); }
+    catch (e) { $("status").textContent = "Não consegui carregar: " + e.message; }
+    desenhar();
+  });
+  $("salvar").onclick = async () => {
+    $("salvar").disabled = true; $("status").textContent = "Salvando…";
+    // guarda só de 14 dias atrás em diante, para o documento não crescer à toa
+    const corte = iso(somaDias(new Date(), -14)); const limpo = {};
+    Object.keys(dias).filter(k => k >= corte && dias[k].length).forEach(k => limpo[k] = dias[k]);
+    try { await ref.set({ dias: limpo, atualizado: firebase.firestore.FieldValue.serverTimestamp() }); dias = limpo; marcarSujo(false); }
+    catch (e) { $("status").textContent = "Não salvou: " + e.message; $("salvar").disabled = false; }
+  };
+}
+</script>
+</body>
+</html>
