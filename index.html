@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Corrida com Lucas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* Layout: uma coluna estreita, como um app; mapa no topo, passos numerados abaixo. */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --ink:#14201d; --muted:#5b6b67; --line:#d9e0de;
+  --accent:#e8a317; --accent-ink:#1d1606; --road:#24433c; --ok:#1f7a4d; --warn:#b4471f;
+  --display:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0f1715; --surface:#17221f; --ink:#e7eeec; --muted:#9db0ab; --line:#2a3a36;
+  --accent:#f0b336; --accent-ink:#1d1606; --road:#8fc7b8; --ok:#4cc58a; --warn:#f08a5d; color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);
+  padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:16px;padding-block:16px}
+header h1{font:700 2rem/1.05 var(--display);margin:0;letter-spacing:.01em;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--muted)}
+#mapa{height:260px;border-radius:14px;border:1px solid var(--line);z-index:0}
+.passo{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.passo h2{font:700 1.15rem/1.2 var(--display);margin:0;display:flex;gap:10px;align-items:center;text-transform:uppercase;letter-spacing:.04em}
+.passo h2 span{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;background:var(--road);color:var(--surface);font-size:.95rem}
+label{font-weight:600;font-size:.9rem}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.campo{position:relative;display:flex;flex-direction:column;gap:4px}
+.sugestoes{position:absolute;top:100%;left:0;right:0;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;margin-top:4px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.12)}
+.sugestoes button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;font:inherit;color:var(--ink);cursor:pointer}
+.sugestoes button:last-child{border-bottom:0}
+.linha{display:flex;gap:8px;flex-wrap:wrap}
+.linha>*{flex:1 1 140px;min-width:0}
+.btn{appearance:none;border:0;border-radius:12px;padding:13px 16px;font:700 1.05rem var(--display);letter-spacing:.03em;text-transform:uppercase;cursor:pointer}
+.btn-principal{background:var(--accent);color:var(--accent-ink)}
+.btn-sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.mini{font-size:.85rem;color:var(--muted);margin:0}
+.preco{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.preco strong{font:700 2.6rem/1 var(--display);font-variant-numeric:tabular-nums}
+.detalhe{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:.92rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;font:600 .95rem var(--body);cursor:pointer;font-variant-numeric:tabular-nums}
+.chip[aria-pressed="true"]{background:var(--road);color:var(--surface);border-color:var(--road)}
+.aviso{border-left:3px solid var(--warn);padding:8px 10px;background:var(--bg);border-radius:6px;font-size:.92rem}
+.pix{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pix code{font:600 1rem/1 ui-monospace,Menlo,monospace;background:var(--bg);padding:8px 10px;border-radius:8px;border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Corrida particular com Lucas</h1>
+    <p>Taubaté, área urbana. Veja o preço na hora e peça pelo WhatsApp.</p>
+  </header>
+
+  <div id="mapa" role="img" aria-label="Mapa com a área urbana de Taubaté e o trajeto"></div>
+
+  <section class="passo" aria-labelledby="t1">
+    <h2 id="t1"><span>1</span>Trajeto</h2>
+    <div class="campo">
+      <label for="origem">Saindo de</label>
+      <input id="origem" autocomplete="off" placeholder="Rua, número ou lugar">
+      <div class="sugestoes" id="sug-origem" hidden></div>
+    </div>
+    <button class="btn btn-sec" id="minha-loc" type="button">Usar minha localização</button>
+    <div class="campo">
+      <label for="destino">Indo para</label>
+      <input id="destino" autocomplete="off" placeholder="Rua, número ou lugar">
+      <div class="sugestoes" id="sug-destino" hidden></div>
+    </div>
+    <p class="mini">Também dá pra tocar no mapa: 1º toque marca a saída, 2º marca o destino.</p>
+  </section>
+
+  <section class="passo" aria-labelledby="t2">
+    <h2 id="t2"><span>2</span>Dia e horário</h2>
+    <div class="chips" id="dias"></div>
+    <div class="chips" id="horas"></div>
+    <p class="mini" id="sem-horario" hidden>Nenhum horário livre listado. Mande mensagem que a gente combina.</p>
+  </section>
+
+  <section class="passo" aria-labelledby="t3" aria-live="polite">
+    <h2 id="t3"><span>3</span>Preço</h2>
+    <div id="preco-vazio" class="mini">Escolha o trajeto e o horário para ver o valor.</div>
+    <div id="preco-box" hidden>
+      <div class="preco"><span>Total</span><strong id="total">R$ 0</strong></div>
+      <div class="detalhe" id="detalhe"></div>
+    </div>
+    <div class="aviso" id="aviso" hidden></div>
+  </section>
+
+  <section class="passo" aria-labelledby="t4">
+    <h2 id="t4"><span>4</span>Pedir</h2>
+    <div class="campo">
+      <label for="nome">Seu nome</label>
+      <input id="nome" autocomplete="name" placeholder="Como você se chama">
+    </div>
+    <a class="btn btn-principal" id="pedir" href="#" role="button" aria-disabled="true" style="text-align:center;text-decoration:none">Pedir pelo WhatsApp</a>
+    <p class="mini">O pedido chega no WhatsApp do Lucas, (12) 98821-8823. Ele responde confirmando.</p>
+    <div class="pix"><span class="mini">Pix (CPF):</span><code id="pix"></code><button class="btn btn-sec" id="copiar" type="button" style="padding:8px 12px;font-size:.9rem">Copiar</button></div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="preco.js"></script>
+<script>
+const C = Preco.CONFIG;
+const $ = id => document.getElementById(id);
+const brl = v => "R$ " + v.toLocaleString("pt-BR", {minimumFractionDigits: 0, maximumFractionDigits: 2});
+const estado = { origem: null, destino: null, rota: null, dia: null, hora: null };
+
+// Mapa
+const mapa = L.map("mapa", { zoomControl: false }).setView(C.centro, 12);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(mapa);
+L.polygon(C.areaUrbana, { color: "#24433c", weight: 2, fillOpacity: .08 }).addTo(mapa);
+let mkO = null, mkD = null, linha = null;
+
+function marcar(tipo, latlng, nome) {
+  estado[tipo] = { lat: latlng[0], lon: latlng[1], nome };
+  const ref = tipo === "origem" ? "O" : "D";
+  if (tipo === "origem") { mkO && mkO.remove(); mkO = L.marker(latlng, { title: "Saída" }).addTo(mapa); }
+  else { mkD && mkD.remove(); mkD = L.marker(latlng, { title: "Destino" }).addTo(mapa); }
+  $(tipo).value = nome;
+  rotear();
+}
+
+mapa.on("click", async e => {
+  const tipo = !estado.origem ? "origem" : (!estado.destino ? "destino" : "destino");
+  const ll = [e.latlng.lat, e.latlng.lng];
+  marcar(tipo, ll, "Ponto no mapa");
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${ll[0]}&lon=${ll[1]}&lang=default`).then(r => r.json());
+    if (r.features && r.features[0]) { estado[tipo].nome = rotulo(r.features[0].properties); $(tipo).value = estado[tipo].nome; }
+  } catch (_) {}
+});
+
+// Busca de endereço (Photon/OpenStreetMap), limitada à região de Taubaté
+function rotulo(p) {
+  return [p.name, p.street && (p.street + (p.housenumber ? ", " + p.housenumber : "")), p.district || p.locality, p.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
+}
+function busca(tipo) {
+  const inp = $(tipo), box = $("sug-" + tipo); let t = null;
+  inp.addEventListener("input", () => {
+    clearTimeout(t);
+    const q = inp.value.trim();
+    if (q.length < 3) { box.hidden = true; return; }
+    t = setTimeout(async () => {
+      try {
+        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=${C.centro[0]}&lon=${C.centro[1]}&bbox=-45.75,-23.20,-45.40,-22.88`;
+        const r = await fetch(url).then(r => r.json());
+        box.innerHTML = "";
+        (r.features || []).forEach(f => {
+          const b = document.createElement("button"); b.type = "button";
+          b.textContent = rotulo(f.properties);
+          b.onclick = () => { box.hidden = true; const [lon, lat] = f.geometry.coordinates; marcar(tipo, [lat, lon], b.textContent); };
+          box.appendChild(b);
+        });
+        box.hidden = !box.children.length;
+      } catch (_) { box.hidden = true; }
+    }, 450);
+  });
+  inp.addEventListener("blur", () => setTimeout(() => box.hidden = true, 200));
+}
+busca("origem"); busca("destino");
+
+$("minha-loc").onclick = () => {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(p => marcar("origem", [p.coords.latitude, p.coords.longitude], "Minha localização"),
+    () => mostrarAviso("Não deu pra pegar sua localização. Digite o endereço de saída."));
+};
+
+// Rota (OSRM)
+async function rotear() {
+  estado.rota = null;
+  if (!estado.origem || !estado.destino) return calcular();
+  const o = estado.origem, d = estado.destino;
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${o.lon},${o.lat};${d.lon},${d.lat}?overview=full&geometries=geojson`;
+    const r = await fetch(url).then(r => r.json());
+    const rt = r.routes[0];
+    estado.rota = { km: rt.distance / 1000, minutos: rt.duration / 60 };
+    linha && linha.remove();
+    linha = L.geoJSON(rt.geometry, { style: { color: "#e8a317", weight: 5 } }).addTo(mapa);
+    mapa.fitBounds(linha.getBounds(), { padding: [24, 24] });
+  } catch (_) { mostrarAviso("Não consegui calcular o trajeto agora. Tente de novo ou mande mensagem."); }
+  calcular();
+}
+
+// Horários
+let HOR = { dias: {} };
+const nomeDia = d => new Date(d + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+function hojeISO() { const t = new Date(); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 10); }
+function horasDoDia(dia) {
+  const out = []; const agora = new Date();
+  (HOR.dias[dia] || []).forEach(faixa => {
+    const [a, b] = faixa.split("-");
+    let [h, m] = a.split(":").map(Number); const [hb, mb] = b.split(":").map(Number);
+    while (h * 60 + m <= hb * 60 + mb) {
+      const s = String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+      if (new Date(dia + "T" + s + ":00") > new Date(agora.getTime() + 45 * 60000)) out.push(s);
+      m += 30; if (m >= 60) { m -= 60; h++; }
+    }
+  });
+  return out;
+}
+function desenharDias() {
+  const box = $("dias"); box.innerHTML = "";
+  const dias = Object.keys(HOR.dias).filter(d => d >= hojeISO() && horasDoDia(d).length).sort();
+  $("sem-horario").hidden = !!dias.length;
+  dias.forEach(d => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = nomeDia(d);
+    b.setAttribute("aria-pressed", estado.dia === d);
+    b.onclick = () => { estado.dia = d; estado.hora = null; desenharDias(); desenharHoras(); calcular(); };
+    box.appendChild(b);
+  });
+}
+function desenharHoras() {
+  const box = $("horas"); box.innerHTML = "";
+  if (!estado.dia) return;
+  horasDoDia(estado.dia).forEach(h => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = h;
+    b.setAttribute("aria-pressed", estado.hora === h);
+    b.onclick = () => { estado.hora = h; desenharHoras(); calcular(); };
+    box.appendChild(b);
+  });
+}
+fetch("horarios.json", { cache: "no-store" }).then(r => r.json()).then(j => { HOR = j; desenharDias(); }).catch(() => { $("sem-horario").hidden = false; });
+
+// Preço
+let atual = null;
+function mostrarAviso(t) { $("aviso").textContent = t; $("aviso").hidden = !t; }
+function calcular() {
+  atual = null; mostrarAviso("");
+  const { origem, destino, rota, dia, hora } = estado;
+  if (origem && destino && (Preco.longeDemais([origem.lat, origem.lon]) || Preco.longeDemais([destino.lat, destino.lon]))) {
+    mostrarAviso("Esse trajeto sai de Taubaté. Viagens para outras cidades: mande mensagem que o Lucas passa o valor.");
+  }
+  if (!rota || !hora) { $("preco-box").hidden = true; $("preco-vazio").hidden = false; atualizarPedido(); return; }
+  if (!$("aviso").hidden) { $("preco-box").hidden = true; $("preco-vazio").hidden = true; atualizarPedido(); return; }
+  const p = Preco.precoUrbano({ km: rota.km, minutos: rota.minutos, hora: Number(hora.slice(0, 2)), origem: [origem.lat, origem.lon], destino: [destino.lat, destino.lon] });
+  atual = { ...p, ...rota };
+  $("total").textContent = brl(p.total);
+  const linhas = [["Distância", rota.km.toFixed(1).replace(".", ",") + " km"], ["Tempo estimado", Math.round(rota.minutos) + " min"]];
+  if (p.pctHora) linhas.push(["Horário noturno/madrugada", "+" + Math.round(p.pctHora * 100) + "%"]);
+  if (p.rural) linhas.push(["Fora da área urbana", "+10%"]);
+  $("detalhe").innerHTML = linhas.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join("");
+  $("preco-box").hidden = false; $("preco-vazio").hidden = true;
+  atualizarPedido();
+}
+function atualizarPedido() {
+  const a = $("pedir"); const ok = !!atual && $("nome").value.trim().length > 1;
+  a.setAttribute("aria-disabled", !ok); a.style.opacity = ok ? 1 : .45;
+  if (!ok) { a.removeAttribute("href"); return; }
+  const { origem, destino, dia, hora } = estado;
+  const msg = `Olá Lucas! Quero uma corrida particular.\n\nNome: ${$("nome").value.trim()}\nDia: ${nomeDia(dia)} às ${hora}\nSaída: ${origem.nome}\nDestino: ${destino.nome}\nDistância: ${atual.km.toFixed(1).replace(".", ",")} km (~${Math.round(atual.minutos)} min)\nValor: ${brl(atual.total)}\n\nMapa da saída: https://maps.google.com/?q=${origem.lat.toFixed(5)},${origem.lon.toFixed(5)}`;
+  a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`;
+  a.target = "_blank"; a.rel = "noopener";
+}
+$("nome").addEventListener("input", atualizarPedido);
+$("pedir").addEventListener("click", e => { if ($("pedir").getAttribute("aria-disabled") === "true") e.preventDefault(); });
+
+// Pix
+$("pix").textContent = C.pixCpf;
+$("copiar").onclick = async () => {
+  try { await navigator.clipboard.writeText(C.pixCpf.replace(/\D/g, "")); $("copiar").textContent = "Copiado"; }
+  catch (_) { const r = document.createRange(); r.selectNodeContents($("pix")); getSelection().removeAllRanges(); getSelection().addRange(r); }
+};
+</script>
+</body>
+</html>
