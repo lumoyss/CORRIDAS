@@ -147,27 +147,47 @@ mapa.on("click", async e => {
 function rotulo(p) {
   return [p.name, p.street && (p.street + (p.housenumber ? ", " + p.housenumber : "")), p.district || p.locality, p.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
 }
+async function procurar(q) {
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=${C.centro[0]}&lon=${C.centro[1]}&bbox=-45.75,-23.20,-45.40,-22.88`;
+  const r = await fetch(url).then(r => r.json());
+  return r.features || [];
+}
+function escolher(tipo, f) { const [lon, lat] = f.geometry.coordinates; marcar(tipo, [lat, lon], rotulo(f.properties)); }
 function busca(tipo) {
   const inp = $(tipo), box = $("sug-" + tipo); let t = null;
   inp.addEventListener("input", () => {
     clearTimeout(t);
+    if (estado[tipo]) { estado[tipo] = null; rotear(); }
     const q = inp.value.trim();
     if (q.length < 3) { box.hidden = true; return; }
     t = setTimeout(async () => {
       try {
-        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=${C.centro[0]}&lon=${C.centro[1]}&bbox=-45.75,-23.20,-45.40,-22.88`;
-        const r = await fetch(url).then(r => r.json());
+        const fs = await procurar(q);
         box.innerHTML = "";
-        (r.features || []).forEach(f => {
+        fs.forEach(f => {
           const b = document.createElement("button"); b.type = "button";
           b.textContent = rotulo(f.properties);
-          b.onclick = () => { box.hidden = true; const [lon, lat] = f.geometry.coordinates; marcar(tipo, [lat, lon], b.textContent); };
+          b.addEventListener("mousedown", e => e.preventDefault());
+          b.onclick = () => { box.hidden = true; escolher(tipo, f); };
           box.appendChild(b);
         });
         box.hidden = !box.children.length;
       } catch (_) { box.hidden = true; }
     }, 450);
   });
+  // Se a pessoa digitou e não tocou numa sugestão, usa o primeiro resultado.
+  async function confirmar() {
+    box.hidden = true;
+    const q = inp.value.trim();
+    if (estado[tipo] || q.length < 3) return;
+    try {
+      const fs = await procurar(q);
+      if (fs.length) escolher(tipo, fs[0]);
+      else mostrarAviso("Não achei esse endereço. Tente com rua e bairro, ou toque no mapa.");
+    } catch (_) { mostrarAviso("Não consegui buscar o endereço agora. Toque no ponto no mapa."); }
+  }
+  inp.addEventListener("change", confirmar);
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); } });
   inp.addEventListener("blur", () => setTimeout(() => box.hidden = true, 200));
 }
 busca("origem"); busca("destino");
@@ -191,7 +211,14 @@ async function rotear() {
     linha && linha.remove();
     linha = L.geoJSON(rt.geometry, { style: { color: "#e8a317", weight: 5 } }).addTo(mapa);
     mapa.fitBounds(linha.getBounds(), { padding: [24, 24] });
-  } catch (_) { mostrarAviso("Não consegui calcular o trajeto agora. Tente de novo ou mande mensagem."); }
+  } catch (_) {
+    // Sem resposta do serviço de rotas: estima pela distância em linha reta.
+    const km = Preco.kmEntre([o.lat, o.lon], [d.lat, d.lon]) * 1.35;
+    estado.rota = { km, minutos: km / 25 * 60, estimado: true };
+    linha && linha.remove();
+    linha = L.polyline([[o.lat, o.lon], [d.lat, d.lon]], { color: "#e8a317", weight: 4, dashArray: "6 8" }).addTo(mapa);
+    mapa.fitBounds(linha.getBounds(), { padding: [24, 24] });
+  }
   calcular();
 }
 
@@ -233,7 +260,7 @@ function desenharHoras() {
     box.appendChild(b);
   });
 }
-fetch("horarios.json", { cache: "no-store" }).then(r => r.json()).then(j => { HOR = j; desenharDias(); }).catch(() => { $("sem-horario").hidden = false; });
+fetch("horarios.json", { cache: "no-store" }).then(r => r.json()).then(j => { HOR = j; desenharDias(); calcular(); }).catch(() => { $("sem-horario").hidden = false; });
 
 // Preço
 let atual = null;
@@ -244,11 +271,20 @@ function calcular() {
   if (origem && destino && (Preco.longeDemais([origem.lat, origem.lon]) || Preco.longeDemais([destino.lat, destino.lon]))) {
     mostrarAviso("Esse trajeto sai de Taubaté. Viagens para outras cidades: mande mensagem que o Lucas passa o valor.");
   }
-  if (!rota || !hora) { $("preco-box").hidden = true; $("preco-vazio").hidden = false; atualizarPedido(); return; }
+  if (!rota || !hora) {
+    const falta = [];
+    if (!origem) falta.push("a saída");
+    if (!destino) falta.push("o destino");
+    if (origem && destino && !rota) falta.push("o trajeto carregar");
+    if (!dia) falta.push("o dia"); else if (!hora) falta.push("o horário");
+    $("preco-vazio").textContent = "Falta " + falta.join(", ").replace(/, ([^,]*)$/, " e $1") + " para ver o valor.";
+    $("preco-box").hidden = true; $("preco-vazio").hidden = false; atualizarPedido(); return;
+  }
   if (!$("aviso").hidden) { $("preco-box").hidden = true; $("preco-vazio").hidden = true; atualizarPedido(); return; }
   const p = Preco.precoUrbano({ km: rota.km, minutos: rota.minutos, hora: Number(hora.slice(0, 2)), origem: [origem.lat, origem.lon], destino: [destino.lat, destino.lon] });
   atual = { ...p, ...rota };
   $("total").textContent = brl(p.total);
+  if (rota.estimado) mostrarAviso("Distância estimada. O Lucas confirma o valor final na conversa.");
   const linhas = [["Distância", rota.km.toFixed(1).replace(".", ",") + " km"], ["Tempo estimado", Math.round(rota.minutos) + " min"]];
   if (p.pctHora) linhas.push(["Horário noturno/madrugada", "+" + Math.round(p.pctHora * 100) + "%"]);
   if (p.rural) linhas.push(["Fora da área urbana", "+10%"]);
