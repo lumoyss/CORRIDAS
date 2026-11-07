@@ -50,6 +50,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 12px;font:600 .95rem var(--body);cursor:pointer;font-variant-numeric:tabular-nums}
 .chip[aria-pressed="true"]{background:var(--road);color:var(--surface);border-color:var(--road)}
+.especial{border:2px solid var(--accent)}
+.especial h2 span{background:var(--accent);color:var(--accent-ink)}
 .aviso{border-left:3px solid var(--warn);padding:8px 10px;background:var(--bg);border-radius:6px;font-size:.92rem}
 .pix{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pix code{font:600 1rem/1 ui-monospace,Menlo,monospace;background:var(--bg);padding:8px 10px;border-radius:8px;border:1px solid var(--line)}
@@ -107,6 +109,26 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
     <a class="btn btn-principal" id="pedir" href="#" role="button" aria-disabled="true" style="text-align:center;text-decoration:none">Pedir pelo WhatsApp</a>
     <p class="mini">O pedido chega no WhatsApp do Lucas, (12) 98821-8823. Ele responde confirmando.</p>
     <div class="pix"><span class="mini">Pix (CPF):</span><code id="pix"></code><button class="btn btn-sec" id="copiar" type="button" style="padding:8px 12px;font-size:.9rem">Copiar</button></div>
+  </section>
+
+  <section class="passo especial" id="especial" aria-labelledby="t5">
+    <h2 id="t5"><span>★</span>Corrida especial ou viagem</h2>
+    <p class="mini" style="color:var(--ink)">Viagem para outra cidade, aeroporto, madrugada ou um horário que não aparece acima? Peça aqui com antecedência e o Lucas responde com o valor.</p>
+    <div class="linha">
+      <div class="campo"><label for="e-origem">Saindo de</label><input id="e-origem" placeholder="Ex.: Taubaté, Jardim das Nações"></div>
+      <div class="campo"><label for="e-destino">Indo para</label><input id="e-destino" placeholder="Ex.: Aeroporto de Guarulhos"></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label for="e-data">Dia</label><input id="e-data" type="date"></div>
+      <div class="campo"><label for="e-hora">Horário</label><input id="e-hora" type="time"></div>
+    </div>
+    <div class="linha">
+      <div class="campo"><label for="e-tipo">Tipo</label><select id="e-tipo"><option>Só ida</option><option>Ida e volta no mesmo dia</option><option>Ida e volta em outro dia</option></select></div>
+      <div class="campo"><label for="e-pessoas">Passageiros</label><select id="e-pessoas"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+    </div>
+    <div class="campo"><label for="e-obs">Observação</label><textarea id="e-obs" rows="2" placeholder="Bagagem, horário do voo, paradas…"></textarea></div>
+    <div class="campo"><label for="e-nome">Seu nome</label><input id="e-nome" autocomplete="name"></div>
+    <a class="btn btn-principal" id="e-pedir" role="button" aria-disabled="true" style="text-align:center;text-decoration:none;opacity:.45">Pedir orçamento pelo WhatsApp</a>
   </section>
 </div>
 
@@ -238,7 +260,7 @@ function horasDoDia(dia) {
       m += 30; if (m >= 60) { m -= 60; h++; }
     }
   });
-  return out;
+  return [...new Set(out)].sort();
 }
 function desenharDias() {
   const box = $("dias"); box.innerHTML = "";
@@ -283,7 +305,7 @@ function calcular() {
   atual = null; mostrarAviso("");
   const { origem, destino, rota, dia, hora } = estado;
   if (origem && destino && (Preco.longeDemais([origem.lat, origem.lon]) || Preco.longeDemais([destino.lat, destino.lon]))) {
-    mostrarAviso("Esse trajeto sai de Taubaté. Viagens para outras cidades: mande mensagem que o Lucas passa o valor.");
+    mostrarAviso("Esse trajeto sai de Taubaté. Para viagens, use a Corrida especial no fim da página.");
   }
   if (!rota || !hora) {
     const falta = [];
@@ -324,6 +346,20 @@ $("copiar").onclick = async () => {
   try { await navigator.clipboard.writeText(C.pixCpf.replace(/\D/g, "")); $("copiar").textContent = "Copiado"; }
   catch (_) { const r = document.createRange(); r.selectNodeContents($("pix")); getSelection().removeAllRanges(); getSelection().addRange(r); }
 };
+
+// Corrida especial
+function atualizarEspecial() {
+  const v = id => $(id).value.trim();
+  const ok = v("e-origem") && v("e-destino") && v("e-data") && v("e-nome").length > 1;
+  const a = $("e-pedir"); a.setAttribute("aria-disabled", !ok); a.style.opacity = ok ? 1 : .45;
+  if (!ok) { a.removeAttribute("href"); return; }
+  const data = new Date(v("e-data") + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+  const msg = `Olá Lucas! Quero um orçamento de CORRIDA ESPECIAL.\n\nNome: ${v("e-nome")}\nSaída: ${v("e-origem")}\nDestino: ${v("e-destino")}\nDia: ${data}${v("e-hora") ? " às " + v("e-hora") : ""}\nTipo: ${v("e-tipo")}\nPassageiros: ${v("e-pessoas")}${v("e-obs") ? "\nObs.: " + v("e-obs") : ""}`;
+  a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`; a.target = "_blank"; a.rel = "noopener";
+}
+["e-origem", "e-destino", "e-data", "e-hora", "e-tipo", "e-pessoas", "e-obs", "e-nome"].forEach(id => $(id).addEventListener("input", atualizarEspecial));
+$("e-pedir").addEventListener("click", e => { if ($("e-pedir").getAttribute("aria-disabled") === "true") e.preventDefault(); });
+$("e-data").min = hojeISO();
 </script>
 </body>
 </html>

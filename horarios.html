@@ -84,7 +84,17 @@ button:focus-visible,input:focus{outline:2px solid var(--accent);outline-offset:
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const MODELOS = [["Manhã", "08:15-11:00"], ["Almoço", "14:00-16:00"], ["Noite", "20:00-23:00"], ["Madrugada", "00:00-06:00"]];
+// Horários padrão (Lucas, 07/11). "prox" = madrugada que vira o dia seguinte.
+const BASE = ["08:00-10:00", "10:00-12:00", "12:00-14:00", "16:00-18:00", "18:00-20:00", "20:00-22:00"];
+const TARDE_NOITE = ["22:00-23:59"];
+const MADRUGADA = ["00:00-02:00", "02:00-04:00", "04:00-06:00"];
+const temMadrugada = d => [5, 6, 0].includes(d.getDay()); // sexta, sábado, domingo
+function modelos(d) {
+  const l = BASE.map(f => ({ faixa: f }));
+  if (temMadrugada(d)) { TARDE_NOITE.forEach(f => l.push({ faixa: f })); MADRUGADA.forEach(f => l.push({ faixa: f, prox: true })); }
+  return l;
+}
+const rotuloFaixa = f => f.replace("-", "–").replace("23:59", "00:00");
 let dias = {};          // { "AAAA-MM-DD": ["HH:MM-HH:MM", ...] }
 let segunda = inicioSemana(new Date());
 let sujo = false;
@@ -106,19 +116,22 @@ function desenhar() {
     const card = document.createElement("section"); card.className = "dia";
     card.innerHTML = `<h2>${fmt(d, { weekday: "long" })} <small>${fmt(d, { day: "2-digit", month: "2-digit" })}</small></h2>`;
     const atalhos = document.createElement("div"); atalhos.className = "chips";
-    MODELOS.forEach(([nome, faixa]) => {
+    modelos(d).forEach(({ faixa, prox }) => {
+      const kk = prox ? iso(somaDias(d, 1)) : k, l = dias[kk] || [];
       const b = document.createElement("button"); b.type = "button"; b.className = "chip";
-      b.textContent = `${nome} ${faixa.replace("-", "–")}`;
-      b.setAttribute("aria-pressed", lista.includes(faixa));
-      b.onclick = () => { dias[k] = lista.includes(faixa) ? lista.filter(x => x !== faixa) : ordena([...lista, faixa]); marcarSujo(); desenhar(); };
+      b.textContent = rotuloFaixa(faixa) + (prox ? " ☾" : "");
+      b.setAttribute("aria-pressed", l.includes(faixa));
+      b.onclick = () => { dias[kk] = l.includes(faixa) ? l.filter(x => x !== faixa) : ordena([...l, faixa]); marcarSujo(); desenhar(); };
       atalhos.appendChild(b);
     });
     card.appendChild(atalhos);
-    const extras = lista.filter(f => !MODELOS.some(m => m[1] === f));
+    if (temMadrugada(d)) { const n = document.createElement("p"); n.className = "mini"; n.textContent = "☾ = madrugada depois deste dia (já conta como o dia seguinte)."; card.appendChild(n); }
+    const doAnterior = temMadrugada(somaDias(d, -1)) ? MADRUGADA : [];
+    const extras = lista.filter(f => !modelos(d).some(m => !m.prox && m.faixa === f) && !doAnterior.includes(f));
     if (extras.length) {
       const ex = document.createElement("div"); ex.className = "chips";
       extras.forEach(f => {
-        const s = document.createElement("span"); s.className = "faixa"; s.textContent = f.replace("-", "–");
+        const s = document.createElement("span"); s.className = "faixa"; s.textContent = rotuloFaixa(f);
         const x = document.createElement("button"); x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", "Remover " + f);
         x.onclick = () => { dias[k] = lista.filter(y => y !== f); marcarSujo(); desenhar(); };
         s.appendChild(x); ex.appendChild(s);
