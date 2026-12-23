@@ -13,6 +13,13 @@
       noite: 0.05,         // 20h–00h
       madrugada: 0.15,     // 00h–08h
     },
+    viagem: {
+      porHora: 70,         // R$/h, com ida e volta do motorista
+      porKm: 0.65,         // R$/km, com ida e volta do motorista
+      mesmoDia: 0.20,      // passageiro volta junto no mesmo dia: +20%
+      // acréscimo pela hora de início
+      faixas: [[0, 2, 0.05], [2, 8, 0.15], [8, 10, 0.05]],
+    },
     rural: 0.10,           // +10% fora da área urbana
     // Área urbana de Taubaté: média dos prints de Waze, Maps e Uber, reduzida 5% em área.
     areaUrbana: [[-22.9863,-45.55613],[-22.9941,-45.53078],[-23.01261,-45.51324],[-23.03991,-45.50934],[-23.06135,-45.52104],[-23.07597,-45.53858],[-23.07694,-45.56587],[-23.08182,-45.59901],[-23.06135,-45.61266],[-23.03503,-45.60681],[-23.01261,-45.59706],[-22.99702,-45.58147]],
@@ -56,8 +63,21 @@
     return { total, base, pctHora, pctRural, rural };
   }
 
+  // km e minutos de UM trecho (origem -> destino). O motorista volta, então dobra.
+  function precoViagem({ km, minutos, hora, mesmoDia = false, rural = false }, cfg = CONFIG) {
+    const v = cfg.viagem;
+    const base = (2 * minutos / 60) * v.porHora + 2 * km * v.porKm;
+    const f = v.faixas.find(([a, b]) => hora >= a && hora < b);
+    const pctHora = f ? f[2] : 0;
+    const pctRural = rural ? cfg.rural : 0;
+    const pctVolta = mesmoDia ? v.mesmoDia : 0;
+    let total = base * (1 + pctHora) * (1 + pctRural) * (1 + pctVolta);
+    total = Math.ceil(total / 5 - 1e-9) * 5; // próximo múltiplo de 5, para cima
+    return { total, base, pctHora, pctRural, pctVolta, rural };
+  }
+
   function longeDemais(pt, cfg = CONFIG) { return kmEntre(cfg.centro, pt) > cfg.raioMaxKm; }
 
-  const api = { CONFIG, dentro, kmEntre, precoUrbano, longeDemais, acrescimoHorario };
+  const api = { CONFIG, dentro, kmEntre, precoUrbano, precoViagem, longeDemais, acrescimoHorario };
   if (typeof module !== "undefined") module.exports = api; else root.Preco = api;
 })(this);

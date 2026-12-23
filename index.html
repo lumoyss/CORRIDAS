@@ -20,6 +20,7 @@
   --bg:#0f1715; --surface:#17221f; --ink:#e7eeec; --muted:#9db0ab; --line:#2a3a36;
   --accent:#f0b336; --accent-ink:#1d1606; --road:#8fc7b8; --ok:#4cc58a; --warn:#f08a5d; color-scheme:dark}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);
   padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -55,6 +56,15 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 .aviso{border-left:3px solid var(--warn);padding:8px 10px;background:var(--bg);border-radius:6px;font-size:.92rem}
 .pix{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pix code{font:600 1rem/1 ui-monospace,Menlo,monospace;background:var(--bg);padding:8px 10px;border-radius:8px;border:1px solid var(--line)}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:600;font-size:.95rem}
+.check input{width:auto;margin-top:3px;accent-color:var(--road)}
+.vaga{display:grid;grid-template-columns:96px 1fr;gap:14px;align-items:center}
+.vaga svg{width:96px;height:auto;display:block}
+.vaga h3{font:700 1.2rem/1.1 var(--display);margin:0;text-transform:uppercase;letter-spacing:.03em}
+.vaga .por{font:700 1.7rem/1 var(--display);font-variant-numeric:tabular-nums}
+.vaga-info{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vaga-acoes{grid-column:1/-1;display:flex;flex-direction:column;gap:8px}
+.tag{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:2px 8px;font:700 .8rem var(--body);text-transform:uppercase;letter-spacing:.04em}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -62,8 +72,14 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
 <div class="wrap">
   <header>
     <h1>Corrida particular com Lucas</h1>
-    <p>Taubaté, área urbana. Veja o preço na hora e peça pelo WhatsApp.</p>
+    <p>Taubaté e viagens. Veja o preço na hora e peça pelo WhatsApp.</p>
   </header>
+
+  <section class="passo especial" id="vagas" aria-labelledby="tv" hidden>
+    <h2 id="tv"><span>★</span>Viagens com vaga</h2>
+    <p class="mini" style="color:var(--ink)">Viagens já marcadas que ainda têm lugar. O valor total é dividido entre quem vai.</p>
+    <div id="lista-vagas" style="display:flex;flex-direction:column;gap:18px"></div>
+  </section>
 
   <div id="mapa" role="img" aria-label="Mapa com a área urbana de Taubaté e o trajeto"></div>
 
@@ -81,6 +97,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
       <div class="sugestoes" id="sug-destino" hidden></div>
     </div>
     <p class="mini">Também dá pra tocar no mapa: 1º toque marca a saída, 2º marca o destino.</p>
+    <label class="check" id="volta-box" hidden><input type="checkbox" id="mesmo-dia"> Vou voltar com o Lucas no mesmo dia (ida e volta)</label>
   </section>
 
   <section class="passo" aria-labelledby="t2">
@@ -88,6 +105,13 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
     <div class="chips" id="dias"></div>
     <div class="chips" id="horas"></div>
     <p class="mini" id="sem-horario" hidden>Nenhum horário livre listado. Mande mensagem que a gente combina.</p>
+    <div id="v-quando" hidden>
+      <p class="mini" style="color:var(--ink);margin-bottom:8px">Viagem: escolha qualquer dia e horário de saída. O Lucas confirma se dá.</p>
+      <div class="linha">
+        <div class="campo"><label for="v-data">Dia</label><input id="v-data" type="date"></div>
+        <div class="campo"><label for="v-hora">Horário de saída</label><input id="v-hora" type="time"></div>
+      </div>
+    </div>
   </section>
 
   <section class="passo" aria-labelledby="t3" aria-live="polite">
@@ -112,8 +136,8 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent);ou
   </section>
 
   <section class="passo especial" id="especial" aria-labelledby="t5">
-    <h2 id="t5"><span>★</span>Corrida especial ou viagem</h2>
-    <p class="mini" style="color:var(--ink)">Viagem para outra cidade, aeroporto, madrugada ou um horário que não aparece acima? Peça aqui com antecedência e o Lucas responde com o valor.</p>
+    <h2 id="t5"><span>★</span>Corrida especial</h2>
+    <p class="mini" style="color:var(--ink)">Pedido fora do comum, como várias paradas, muita bagagem ou um grupo grande? Peça aqui com antecedência e o Lucas responde com o valor.</p>
     <div class="linha">
       <div class="campo"><label for="e-origem">Saindo de</label><input id="e-origem" placeholder="Ex.: Taubaté, Jardim das Nações"></div>
       <div class="campo"><label for="e-destino">Indo para</label><input id="e-destino" placeholder="Ex.: Aeroporto de Guarulhos"></div>
@@ -171,7 +195,7 @@ function rotulo(p) {
   return [p.name, p.street && (p.street + (p.housenumber ? ", " + p.housenumber : "")), p.district || p.locality, p.city].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
 }
 async function procurar(q) {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=${C.centro[0]}&lon=${C.centro[1]}&bbox=-45.75,-23.20,-45.40,-22.88`;
+  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=5&lat=${C.centro[0]}&lon=${C.centro[1]}&bbox=-47.6,-24.2,-44.3,-22.2`;
   const r = await fetch(url).then(r => r.json());
   return r.features || [];
 }
@@ -186,6 +210,7 @@ function busca(tipo) {
     t = setTimeout(async () => {
       try {
         const fs = await procurar(q);
+        if (estado[tipo]) { box.hidden = true; return; }
         box.innerHTML = "";
         fs.forEach(f => {
           const b = document.createElement("button"); b.type = "button";
@@ -283,31 +308,109 @@ function desenharHoras() {
     box.appendChild(b);
   });
 }
+// Converte o formato do Firestore (REST) em objetos comuns
+function valorFS(v) {
+  if (!v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return Number(v.integerValue);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("nullValue" in v) return null;
+  if ("timestampValue" in v) return v.timestampValue;
+  if ("arrayValue" in v) return (v.arrayValue.values || []).map(valorFS);
+  if ("mapValue" in v) { const o = {}; const f = v.mapValue.fields || {}; Object.keys(f).forEach(k => o[k] = valorFS(f[k])); return o; }
+  return null;
+}
 async function carregarHorarios() {
   const fc = window.FIREBASE_CONFIG;
   if (fc) {
     const url = `https://firestore.googleapis.com/v1/projects/${fc.projectId}/databases/(default)/documents/config/horarios?key=${fc.apiKey}`;
     const r = await fetch(url, { cache: "no-store" });
     if (r.status === 404) return { dias: {} };
-    const j = await r.json(); const out = {};
-    const campos = (j.fields && j.fields.dias && j.fields.dias.mapValue.fields) || {};
-    Object.keys(campos).forEach(k => out[k] = (campos[k].arrayValue.values || []).map(v => v.stringValue));
-    return { dias: out };
+    const j = await r.json();
+    const doc = valorFS({ mapValue: { fields: j.fields || {} } });
+    return { dias: doc.dias || {}, viagens: doc.viagens || [] };
   }
   return fetch("horarios.json", { cache: "no-store" }).then(r => r.json());
 }
-carregarHorarios().then(j => { HOR = j; desenharDias(); calcular(); }).catch(() => { $("sem-horario").hidden = false; });
+carregarHorarios().then(j => { HOR = j; desenharDias(); desenharVagas(j.viagens || []); calcular(); }).catch(() => { $("sem-horario").hidden = false; });
+
+// Viagens com vaga
+function carroSVG(lugares, ocupados) {
+  // Vista de cima do Ka vermelho: motorista + até 4 passageiros (1 na frente, 3 atrás)
+  const pos = [[62, 62], [28, 118], [48, 118], [68, 118]].slice(0, Math.max(1, Math.min(4, lugares)));
+  const banco = (x, y, cor, rot) => `<g><rect x="${x - 9}" y="${y - 10}" width="18" height="22" rx="5" fill="${cor}"/>${rot ? `<text x="${x}" y="${y + 5}" text-anchor="middle" font-size="11" font-weight="700" fill="#1d1606" font-family="sans-serif">${rot}</text>` : ""}</g>`;
+  let livres = 0;
+  const bancos = pos.map(([x, y], i) => {
+    const ocupado = i < ocupados;
+    if (!ocupado) livres++;
+    return banco(x, y, ocupado ? "#6b2a24" : "#f0b336", ocupado ? "" : "?");
+  }).join("");
+  return `<svg viewBox="0 0 96 170" role="img" aria-label="Carro com ${lugares - ocupados} lugar(es) livre(s)">
+    <rect x="10" y="8" width="76" height="154" rx="28" fill="#c62828"/>
+    <rect x="18" y="34" width="60" height="22" rx="8" fill="#9fd3e6" opacity=".85"/>
+    <rect x="20" y="136" width="56" height="14" rx="6" fill="#9fd3e6" opacity=".7"/>
+    <rect x="16" y="58" width="64" height="80" rx="10" fill="#8e1c1c"/>
+    ${banco(34, 62, "#2b2b2b", "")}<circle cx="34" cy="58" r="5" fill="#e7c9a9"/>
+    ${bancos}
+  </svg>`;
+}
+function desenharVagas(lista) {
+  const ativas = lista.filter(v => v && v.aberta !== false && (v.lugares || 4) > (v.ocupados || 0));
+  $("vagas").hidden = !ativas.length;
+  const box = $("lista-vagas"); box.innerHTML = "";
+  ativas.forEach((v, i) => {
+    const lugares = v.lugares || 4, ocup = v.ocupados || 0, livres = lugares - ocup;
+    const por = v.valorTotal ? Math.ceil(v.valorTotal / lugares) : null;
+    const el = document.createElement("div"); el.className = "vaga";
+    el.innerHTML = `${carroSVG(lugares, ocup)}
+      <div class="vaga-info">
+        <span class="tag">${livres === 1 ? "Última vaga" : livres + " vagas"}</span>
+        <h3></h3>
+        <span class="mini q" style="color:var(--ink)"></span>
+        ${por ? `<span class="por">${brl(por)} <span class="mini" style="font-size:.85rem">por pessoa</span></span>` : ""}
+        <span class="mini obs"></span>
+      </div>
+      <div class="vaga-acoes">
+        <div class="campo"><label for="vn-${i}">Seu nome</label><input id="vn-${i}" autocomplete="name"></div>
+        <a class="btn btn-principal" role="button" aria-disabled="true" style="text-align:center;text-decoration:none;opacity:.45">Quero essa vaga</a>
+      </div>`;
+    el.querySelector("h3").textContent = `${v.saida || "Taubaté"} → ${v.destino || ""}`;
+    el.querySelector(".q").textContent = v.quando || "";
+    el.querySelector(".obs").textContent = [v.valorTotal ? `Valor total ${brl(v.valorTotal)} dividido por ${lugares}.` : "", v.obs || ""].filter(Boolean).join(" ");
+    const inp = el.querySelector("input"), a = el.querySelector("a");
+    inp.addEventListener("input", () => {
+      const ok = inp.value.trim().length > 1;
+      a.setAttribute("aria-disabled", !ok); a.style.opacity = ok ? 1 : .45;
+      if (!ok) { a.removeAttribute("href"); return; }
+      const msg = `Olá Lucas! Quero uma vaga na viagem ${v.saida || "Taubaté"} → ${v.destino}${v.quando ? " (" + v.quando + ")" : ""}.\n\nNome: ${inp.value.trim()}${por ? "\nValor por pessoa: " + brl(por) : ""}`;
+      a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`; a.target = "_blank"; a.rel = "noopener";
+    });
+    a.addEventListener("click", e => { if (a.getAttribute("aria-disabled") === "true") e.preventDefault(); });
+    box.appendChild(el);
+  });
+}
 
 // Preço
 let atual = null;
 function mostrarAviso(t) { $("aviso").textContent = t; $("aviso").hidden = !t; }
+function ehViagem() {
+  const { origem, destino } = estado;
+  return !!(origem && destino) && (Preco.longeDemais([origem.lat, origem.lon]) || Preco.longeDemais([destino.lat, destino.lon]));
+}
+function quando() {
+  if (ehViagem()) return { dia: $("v-data").value || null, hora: $("v-hora").value || null };
+  return { dia: estado.dia, hora: estado.hora };
+}
 function calcular() {
   atual = null; mostrarAviso("");
-  const { origem, destino, rota, dia, hora } = estado;
-  if (origem && destino && (Preco.longeDemais([origem.lat, origem.lon]) || Preco.longeDemais([destino.lat, destino.lon]))) {
-    mostrarAviso("Esse trajeto sai de Taubaté. Para viagens, use a Corrida especial no fim da página.");
-  }
-  if (!rota || !hora) {
+  const { origem, destino, rota } = estado;
+  const viagem = ehViagem();
+  $("v-quando").hidden = !viagem; $("volta-box").hidden = !viagem;
+  $("dias").hidden = viagem; $("horas").hidden = viagem;
+  if (viagem) $("sem-horario").hidden = true; else desenharDias();
+  const { dia, hora } = quando();
+  if (!rota || !hora || !dia) {
     const falta = [];
     if (!origem) falta.push("a saída");
     if (!destino) falta.push("o destino");
@@ -316,24 +419,40 @@ function calcular() {
     $("preco-vazio").textContent = "Falta " + falta.join(", ").replace(/, ([^,]*)$/, " e $1") + " para ver o valor.";
     $("preco-box").hidden = true; $("preco-vazio").hidden = false; atualizarPedido(); return;
   }
-  if (!$("aviso").hidden) { $("preco-box").hidden = true; $("preco-vazio").hidden = true; atualizarPedido(); return; }
-  const p = Preco.precoUrbano({ km: rota.km, minutos: rota.minutos, hora: Number(hora.slice(0, 2)), origem: [origem.lat, origem.lon], destino: [destino.lat, destino.lon] });
-  atual = { ...p, ...rota };
+  const h = Number(hora.slice(0, 2));
+  const o = [origem.lat, origem.lon], d = [destino.lat, destino.lon];
+  let p;
+  if (viagem) {
+    // área rural de Taubaté (+10%) só quando o ponto fica perto de Taubaté e fora da área urbana
+    const rural = [o, d].some(pt => !Preco.longeDemais(pt) && !Preco.dentro(pt, C.areaUrbana));
+    p = Preco.precoViagem({ km: rota.km, minutos: rota.minutos, hora: h, mesmoDia: $("mesmo-dia").checked, rural });
+  } else {
+    p = Preco.precoUrbano({ km: rota.km, minutos: rota.minutos, hora: h, origem: o, destino: d });
+  }
+  atual = { ...p, ...rota, viagem };
   $("total").textContent = brl(p.total);
-  if (rota.estimado) mostrarAviso("Distância estimada. O Lucas confirma o valor final na conversa.");
+  const avisos = [];
+  if (viagem) avisos.push("Pedágios não estão inclusos e são somados à parte, se tiver no caminho.");
+  if (rota.estimado) avisos.push("Distância estimada. O Lucas confirma o valor final na conversa.");
+  mostrarAviso(avisos.join(" "));
   const linhas = [["Distância", rota.km.toFixed(1).replace(".", ",") + " km"], ["Tempo estimado", Math.round(rota.minutos) + " min"]];
-  if (p.pctHora) linhas.push(["Horário noturno/madrugada", "+" + Math.round(p.pctHora * 100) + "%"]);
-  if (p.rural) linhas.push(["Fora da área urbana", "+10%"]);
+  if (viagem) linhas.push(["Tipo", $("mesmo-dia").checked ? "Ida e volta no mesmo dia (+20%)" : "Só ida"]);
+  if (p.pctHora) linhas.push([viagem ? "Horário de saída" : "Horário noturno/madrugada", "+" + Math.round(p.pctHora * 100) + "%"]);
+  if (p.rural) linhas.push(["Área rural", "+10%"]);
   $("detalhe").innerHTML = linhas.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join("");
   $("preco-box").hidden = false; $("preco-vazio").hidden = true;
   atualizarPedido();
 }
+["v-data", "v-hora", "mesmo-dia"].forEach(id => $(id).addEventListener("input", calcular));
+$("v-data").min = hojeISO();
 function atualizarPedido() {
   const a = $("pedir"); const ok = !!atual && $("nome").value.trim().length > 1;
   a.setAttribute("aria-disabled", !ok); a.style.opacity = ok ? 1 : .45;
   if (!ok) { a.removeAttribute("href"); return; }
-  const { origem, destino, dia, hora } = estado;
-  const msg = `Olá Lucas! Quero uma corrida particular.\n\nNome: ${$("nome").value.trim()}\nDia: ${nomeDia(dia)} às ${hora}\nSaída: ${origem.nome}\nDestino: ${destino.nome}\nDistância: ${atual.km.toFixed(1).replace(".", ",")} km (~${Math.round(atual.minutos)} min)\nValor: ${brl(atual.total)}\n\nMapa da saída: https://maps.google.com/?q=${origem.lat.toFixed(5)},${origem.lon.toFixed(5)}`;
+  const { origem, destino } = estado; const { dia, hora } = quando();
+  const tipo = atual.viagem ? `\nTipo: VIAGEM, ${$("mesmo-dia").checked ? "ida e volta no mesmo dia" : "só ida"}` : "";
+  const ped = atual.viagem ? " + pedágios" : "";
+  const msg = `Olá Lucas! Quero uma corrida particular.\n\nNome: ${$("nome").value.trim()}\nDia: ${nomeDia(dia)} às ${hora}${tipo}\nSaída: ${origem.nome}\nDestino: ${destino.nome}\nDistância: ${atual.km.toFixed(1).replace(".", ",")} km (~${Math.round(atual.minutos)} min)\nValor: ${brl(atual.total)}${ped}\n\nMapa da saída: https://maps.google.com/?q=${origem.lat.toFixed(5)},${origem.lon.toFixed(5)}`;
   a.href = `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(msg)}`;
   a.target = "_blank"; a.rel = "noopener";
 }
